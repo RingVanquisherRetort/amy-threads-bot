@@ -1,9 +1,14 @@
 ---
-created: 2026-12-01
+created: 2026-12-01T00:00:00.000Z
 goal: subscribe
 pillar: amy_generated
-status: draft
-notes: "subscribe / узнаваемая бытовая сценка без выдуманных фактов, естественная связь с доставкой"
+status: posted
+notes: >-
+  subscribe / узнаваемая бытовая сценка без выдуманных фактов, естественная
+  связь с доставкой
+published_at: '2026-12-01 12:15'
+threads_post_id: '18157261921549983'
+threads_url: 'https://www.threads.com/@zumer_courier/post/DgZ9QgWiFyl'
 ---
 
 ## Пост 1
