@@ -15,6 +15,12 @@ const editorialAuthors = [
   { username: 'turbo.mama', followers: 14245 },
   { username: 'novikovarkadiy', followers: 51700 },
   { username: 'rubala45', followers: 66300 },
+  { username: 'mariiboucher', followers: 26112 },
+  { username: 'svetlusya', followers: 58100 },
+  { username: 'bumblebee_outstanding', followers: 57300 },
+  { username: 'merzlikinandrey', followers: 53300 },
+  { username: 'ekaterinaandreeva_official', followers: 51800 },
+  { username: 'alexa_kalmykova', followers: 27772 },
 ];
 
 const minute = 60_000;
