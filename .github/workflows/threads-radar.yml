@@ -1,0 +1,21 @@
+name: Threads early discussions
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: threads-early-discussions
+  cancel-in-progress: false
+jobs:
+  scan:
+    if: vars.THREADS_RADAR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check recent discussions
+        env:
+          APP_URL: ${{ secrets.VERCEL_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 130 -H "Authorization: Bearer ${CRON_SECRET}" "${APP_URL%/}/api/cron/threads-radar"

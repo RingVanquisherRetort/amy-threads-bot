@@ -30,7 +30,7 @@ const DEFAULT_QUERIES = [
   "курьер",
 ];
 
-export async function searchThreadsPosts(topic?: string | null): Promise<ApifyThreadPost[]> {
+export async function searchThreadsPosts(topic?: string | null, radar?: { queries: string[]; usernames: string[] }): Promise<ApifyThreadPost[]> {
   const token = process.env.APIFY_API_TOKEN;
   if (!token) throw new Error("APIFY_API_TOKEN не задан в Vercel");
 
@@ -50,7 +50,8 @@ export async function searchThreadsPosts(topic?: string | null): Promise<ApifyTh
         "Accept": "application/json",
       },
       body: JSON.stringify({
-        searchQueries: queries,
+        searchQueries: radar?.queries ?? queries,
+        ...(radar?.usernames.length ? { usernames: radar.usernames } : {}),
         searchSort: "recent",
         maxPostsPerSource: 10,
         includeProfiles: false,
@@ -105,7 +106,7 @@ export async function searchThreadsPosts(topic?: string | null): Promise<ApifyTh
       createdAt,
       author: { username, fullName: String(authorValue.fullName ?? row.fullName ?? "") },
       likeCount: Number(row.likeCount ?? 0) || 0,
-      replyCount: Number(row.replyCount ?? 0) || 0,
+      replyCount: row.replyCount == null ? undefined : Number(row.replyCount),
       repostCount: Number(row.repostCount ?? 0) || 0,
       searchQuery: row.searchQuery == null ? null : String(row.searchQuery),
       sourceInput: row.sourceInput == null ? "" : String(row.sourceInput),
