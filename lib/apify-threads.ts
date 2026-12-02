@@ -30,16 +30,26 @@ const DEFAULT_QUERIES = [
   "курьер",
 ];
 
-export async function searchThreadsPosts(topic?: string | null): Promise<ApifyThreadPost[]> {
+const EARLY_QUERIES = ["курьер", "доставка еды", "заработок", "Ставрополь"];
+
+export function searchThreadsPosts(topic?: string | null): Promise<ApifyThreadPost[]> {
+  const queries = topic?.trim() ? [topic.trim().slice(0, 100)] : DEFAULT_QUERIES;
+  return runSearch(queries, false);
+}
+
+export function searchEarlyThreadsPosts(): Promise<ApifyThreadPost[]> {
+  return runSearch(EARLY_QUERIES, true);
+}
+
+function optionalCount(value: unknown): number | undefined {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return undefined;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
+
+async function runSearch(queries: string[], early: boolean): Promise<ApifyThreadPost[]> {
   const token = process.env.APIFY_API_TOKEN;
   if (!token) throw new Error("APIFY_API_TOKEN не задан в Vercel");
-
-  // Keep each synchronous actor run deliberately small: the webhook runs
-  // inside a serverless request and must not wait on a large multi-query scrape.
-  const queries = topic?.trim()
-    ? [topic.trim().slice(0, 100)]
-    : DEFAULT_QUERIES;
-
   const response = await fetch(
     "https://api.apify.com/v2/acts/innolabs~threads-scraper/run-sync-get-dataset-items",
     {
@@ -55,11 +65,11 @@ export async function searchThreadsPosts(topic?: string | null): Promise<ApifyTh
         maxPostsPerSource: 10,
         includeProfiles: false,
         includeReplies: false,
-        maxItems: 80,
+        maxItems: early ? 40 : 80,
         proxyConfiguration: { useApifyProxy: true },
       }),
       cache: "no-store",
-      signal: AbortSignal.timeout(55_000),
+      signal: AbortSignal.timeout(early ? 35_000 : 55_000),
     }
   );
 
@@ -104,9 +114,9 @@ export async function searchThreadsPosts(topic?: string | null): Promise<ApifyTh
       text,
       createdAt,
       author: { username, fullName: String(authorValue.fullName ?? row.fullName ?? "") },
-      likeCount: Number(row.likeCount ?? 0) || 0,
-      replyCount: Number(row.replyCount ?? 0) || 0,
-      repostCount: Number(row.repostCount ?? 0) || 0,
+      likeCount: early ? optionalCount(row.likeCount) : Number(row.likeCount ?? 0) || 0,
+      replyCount: early ? optionalCount(row.replyCount) : Number(row.replyCount ?? 0) || 0,
+      repostCount: early ? optionalCount(row.repostCount) : Number(row.repostCount ?? 0) || 0,
       searchQuery: row.searchQuery == null ? null : String(row.searchQuery),
       sourceInput: row.sourceInput == null ? "" : String(row.sourceInput),
     });
