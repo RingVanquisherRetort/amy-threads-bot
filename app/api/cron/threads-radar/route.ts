@@ -21,6 +21,10 @@ const editorialAuthors = [
   { username: 'merzlikinandrey', followers: 53300 },
   { username: 'ekaterinaandreeva_official', followers: 51800 },
   { username: 'alexa_kalmykova', followers: 27772 },
+  { username: 'sychevskaya', followers: 25768 },
+  { username: 'mommy_to_eva', followers: 25992 },
+  { username: 'pokypaem_s_ymom', followers: 14306 },
+  { username: 'sanyabecker', followers: 24176 },
 ];
 
 const minute = 60_000;
