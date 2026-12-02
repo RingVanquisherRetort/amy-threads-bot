@@ -40,6 +40,10 @@ export async function searchThreadsPosts(topic?: string | null, radar?: { querie
     ? [topic.trim().slice(0, 100)]
     : DEFAULT_QUERIES;
 
+  const maxItems = 80;
+  const sourceCount = radar ? radar.usernames.length + radar.queries.length : 0;
+  const maxPostsPerSource = sourceCount ? Math.max(1, Math.min(10, Math.floor(maxItems / sourceCount))) : 10;
+
   const response = await fetch(
     "https://api.apify.com/v2/acts/innolabs~threads-scraper/run-sync-get-dataset-items",
     {
@@ -53,10 +57,10 @@ export async function searchThreadsPosts(topic?: string | null, radar?: { querie
         searchQueries: radar?.queries ?? queries,
         ...(radar?.usernames.length ? { usernames: radar.usernames } : {}),
         searchSort: "recent",
-        maxPostsPerSource: 10,
+        maxPostsPerSource,
         includeProfiles: false,
         includeReplies: false,
-        maxItems: 80,
+        maxItems,
         proxyConfiguration: { useApifyProxy: true },
       }),
       cache: "no-store",
