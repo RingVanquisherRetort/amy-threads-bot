@@ -25,6 +25,13 @@ const editorialAuthors = [
   { username: 'mommy_to_eva', followers: 25992 },
   { username: 'pokypaem_s_ymom', followers: 14306 },
   { username: 'sanyabecker', followers: 24176 },
+  { username: 'katyakonasova', followers: 18010 },
+  { username: 'bulavina', followers: 12834 },
+  { username: 'valeryrodimova', followers: 13796 },
+  { username: 'ssfat', followers: 20842 },
+  { username: 'victoriaportfolio', followers: 19295 },
+  { username: 'leratumanova', followers: 16793 },
+  { username: 'mama.na.kyhne', followers: 18130 },
 ];
 
 const minute = 60_000;
