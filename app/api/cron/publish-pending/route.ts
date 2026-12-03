@@ -12,7 +12,7 @@ export const maxDuration = 60;
 function verifyAuth(req: Request): boolean {
   const auth = req.headers.get('authorization') ?? '';
   const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
+  if (!secret) return false;
   return auth === `Bearer ${secret}`;
 }
 
@@ -37,6 +37,8 @@ export async function GET(req: Request) {
         replyUsername: dialog.reply_username,
       });
 
+      dialog.status = 'sending';
+      await saveDialog(dialog);
       const postedReply = await createThreadsComment(dialog.post_id, english, dialog.root_reply_id);
 
       dialog.status = 'done';

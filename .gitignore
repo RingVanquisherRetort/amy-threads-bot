@@ -60,3 +60,4 @@ out
 
 # Next.js auto-generated
 next-env.d.ts
+.test-build/

@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { extractMediaForPost, markPosted, nextDraft } from '@/lib/queue';
 import { publishThread } from '@/lib/threads';
 import { sendTelegram } from '@/lib/telegram';
-import { acquireLock, releaseLock, get, setWithTtl } from '@/lib/redis';
+import { acquireLock, releaseLock, setnx, set } from '@/lib/redis';
 
 // Анти-дубль: глобальный лок на публикацию (только один cron публикует за раз)
 // и пометка «этот файл уже опубликован» на случай, если markPosted в репо упал.
@@ -20,7 +20,7 @@ function verifyAuth(req: Request): boolean {
   // Env CRON_SECRET устанавливается автоматически при включении cron.
   const auth = req.headers.get('authorization') ?? '';
   const secret = process.env.CRON_SECRET;
-  if (!secret) return true; // dev / ручной запуск
+  if (!secret) return false;
   return auth === `Bearer ${secret}`;
 }
 
@@ -35,9 +35,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ status: 'paused' });
   }
 
-  // Берём глобальный лок на 4 минуты (меньше maxDuration). Если другой вызов
+  // Берём глобальный лок на 330 секунд (дольше maxDuration). Если другой вызов
   // cron уже публикует — выходим, чтобы не опубликовать тот же пост дважды.
-  const gotLock = await acquireLock(AUTOPOST_LOCK, 240).catch(() => true);
+  const gotLock = await acquireLock(AUTOPOST_LOCK, 330);
   if (!gotLock) {
     return NextResponse.json({ status: 'busy', reason: 'autopost уже выполняется' });
   }
@@ -59,10 +59,8 @@ export async function GET(req: Request) {
 
     // Двойная защита: если файл уже помечен опубликованным в Redis (а в репо
     // статус не успел записаться) — не публикуем повторно.
-    const alreadyPosted = await get(postedKey(item.path)).catch(() => null);
-    if (alreadyPosted) {
-      return NextResponse.json({ status: 'skipped_duplicate', file: item.path });
-    }
+    const claimed = await setnx(postedKey(item.path), { state: 'sending', sha: item.sha, at: new Date().toISOString() });
+    if (!claimed) return NextResponse.json({ status: 'requires_review', file: item.path });
 
     // Публикуем весь тред одним запросом Zernio, чтобы не оставлять
     // частично опубликованную цепочку при сбое между отдельными постами.
@@ -70,7 +68,7 @@ export async function GET(req: Request) {
     const first = await publishThread(item.posts, mediaByPost);
 
     // СРАЗУ помечаем файл опубликованным в Redis — до записи статуса в репо.
-    await setWithTtl(postedKey(item.path), { post_id: first.id }, 7 * 24 * 3600).catch(() => {});
+    await set(postedKey(item.path), { state: 'confirmed', post_id: first.id, permalink: first.permalink });
     const publishedIds: string[] = [first.id];
 
     // Статус в файле и Telegram

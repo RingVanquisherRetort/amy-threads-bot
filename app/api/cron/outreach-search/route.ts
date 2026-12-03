@@ -108,7 +108,7 @@ export async function GET(req: Request) {
 
       const original = item.thread_text.length > 550 ? item.thread_text.slice(0, 550) + '…' : item.thread_text;
       await sendTelegram(
-        `<b>🧵 Amy нашла свежую ветку Threads</b>\n` +
+        `<b>🧵 Охватыч нашёл свежую ветку Threads</b>\n` +
         `Автор: <b>@${escapeHtml(author)}</b>\n` +
         `Дата: ${escapeHtml(post.createdAt ?? '')}\n` +
         `Активность: ♥ ${post.likeCount ?? 0} · ответы ${post.replyCount ?? 0}\n` +

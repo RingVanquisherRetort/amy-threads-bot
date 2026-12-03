@@ -15,25 +15,26 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { getFile } from './github';
-import { BRAND } from './brand-config';
+import { editorialPath, profiles, type Material, type ProfileId } from './profiles';
 
 // Кэш на время жизни одного serverless-инстанса — чтобы не дёргать GitHub API
 // на каждый вызов в рамках одного запроса.
 const cache = new Map<string, { text: string; at: number }>();
 const TTL_MS = 60_000; // минута — шаблоны меняются редко
 
-function applyVars(text: string): string {
+function applyVars(text: string, profile: ProfileId): string {
+  const brand = profiles[profile].brand;
   return text
-    .replaceAll('{{BRAND_NAME}}', BRAND.name)
-    .replaceAll('{{BRAND_SITE}}', BRAND.site)
-    .replaceAll('{{BRAND_HANDLE}}', BRAND.handle)
-    .replaceAll('{{BRAND_FOUNDER}}', BRAND.founder || '(основатель не указан)');
+    .replaceAll('{{BRAND_NAME}}', brand.name)
+    .replaceAll('{{BRAND_SITE}}', brand.site)
+    .replaceAll('{{BRAND_HANDLE}}', brand.handle)
+    .replaceAll('{{BRAND_FOUNDER}}', brand.founder || '(основатель не указан)');
 }
 
 // Читает prompts/<name> и подставляет переменные бренда.
 // Пример: await loadTemplate('brand-voice.md')
-export async function loadTemplate(name: string): Promise<string> {
-  const path = `prompts/${name}`;
+export async function loadTemplate(name: Material, profile: ProfileId = 'zumer'): Promise<string> {
+  const path = editorialPath(profile, name);
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.text;
 
@@ -44,7 +45,7 @@ export async function loadTemplate(name: string): Promise<string> {
         `и что заданы GITHUB_TOKEN / GITHUB_REPO_OWNER / GITHUB_REPO_NAME.`
     );
   }
-  const text = applyVars(file.content).trim();
+  const text = applyVars(file.content, profile).trim();
   cache.set(path, { text, at: Date.now() });
   return text;
 }

@@ -4,6 +4,9 @@
 //   - Кнопки на диалогах с комментами (approve/edit/skip/cancel)
 //   - Кнопки на правках поста (pe_publish / pe_more / pe_cancel)
 //   - Текстовые сообщения: правка драфта коммента ИЛИ правка поста
+import { legacyAnalytics } from '@/lib/zernio';
+import { telegramProfile } from '@/lib/profiles';
+import { pilotReply } from '@/lib/pilot';
 import { NextResponse } from 'next/server';
 import { handleAt } from '@/lib/brand-config';
 import { answerCallbackQuery, editMessageText, sendTelegram, setWebhook } from '@/lib/telegram';
@@ -40,7 +43,7 @@ import {
 } from '@/lib/weekly-analysis';
 import { extractMediaForPost, listQueue, markPosted } from '@/lib/queue';
 import { deletePost, publishText, publishThread } from '@/lib/threads';
-import { acquireLock, releaseLock, get, setWithTtl } from '@/lib/redis';
+import { acquireLock, releaseLock, setnx, set } from '@/lib/redis';
 import { generatePost } from '@/lib/post-generator';
 import { generateOutreachReply } from '@/lib/outreach-generator';
 import { searchThreadsPosts } from '@/lib/apify-threads';
@@ -81,7 +84,7 @@ function isThreadsPublishingEnabled(): boolean {
 function verifyWebhookSecret(req: Request): boolean {
   const sent = req.headers.get('x-telegram-bot-api-secret-token') ?? '';
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (!expected) return true;
+  if (!expected) return false;
   return sent === expected;
 }
 
@@ -150,7 +153,14 @@ export async function POST(req: Request) {
 
   const allowedChat = String(process.env.TELEGRAM_CHAT_ID ?? '');
   const chatId = update.message?.chat.id ?? update.callback_query?.message?.chat.id ?? 0;
-  if (String(chatId) !== allowedChat) {
+  const actor = update.message?.from?.id ?? update.callback_query?.from.id;
+  const profile = telegramProfile(chatId, actor, allowedChat, process.env.OHV_IVAN_CHAT_ID);
+  if (profile === 'ivan') {
+    if (!update.message?.text) return NextResponse.json({ ok: true });
+    const text = await pilotReply(update.message.text, update.update_id);
+    return NextResponse.json({ method: 'sendMessage', chat_id: chatId, text });
+  }
+  if (!profile) {
     return NextResponse.json({ ok: true, ignored: 'chat not allowed' });
   }
 
@@ -221,7 +231,7 @@ async function handleDialogCallback(
   cb: NonNullable<TgUpdate['callback_query']>
 ) {
   const dialog = dialogId ? await getDialog(dialogId) : null;
-  if (!dialog) {
+  if (!dialog || dialog.status === 'sending' || dialog.status === 'done') {
     await answerCallbackQuery(cb.id, 'Диалог не найден или уже закрыт');
     return;
   }
@@ -447,7 +457,7 @@ const ONEOFF_TEST_LOCK = 'lock:oneoff-test-publish';
 
 async function publishOneoffTestPost() {
   // Разовый тест имеет отдельный флаг и не снимает общую блокировку ручных/плановых публикаций.
-  if (process.env.ZERNIO_MIGRATION_COMPLETE !== '1') {
+  if (!isThreadsPublishingEnabled()) {
     await sendTelegram('⛔ Тест заблокирован: сначала нужно подтвердить готовность подключения Zernio.');
     return;
   }
@@ -478,7 +488,7 @@ async function publishOneoffTestPost() {
     }
 
     const key = `posted:${item.path}`;
-    if (await get(key).catch(() => ({ unavailable: true }))) {
+    if (!await setnx(key, { state: 'sending', sha: item.sha })) {
       await sendTelegram('⛔ Для этого файла уже есть отметка публикации. Повторный запуск заблокирован.');
       return;
     }
@@ -486,7 +496,7 @@ async function publishOneoffTestPost() {
     await sendTelegram('🚀 Запускаю только утверждённый тестовый пост. Ежедневный автопостинг не включается.');
     const media = [extractMediaForPost(item, 0)];
     const published = await publishThread(item.posts, media);
-    await setWithTtl(key, { post_id: published.id, oneoff: true }, 30 * 24 * 3600);
+    await set(key, { post_id: published.id, oneoff: true });
     const publishedAt = new Date().toISOString().replace('T', ' ').slice(0, 16);
     await markPosted(item, {
       post_id: published.id,
@@ -509,9 +519,19 @@ async function publishOneoffTestPost() {
 async function handleCommand(text: string) {
   const [cmd, ...args] = text.split(/\s+/);
 
+  if (cmd === '/analytics') {
+    try {
+      await sendTelegram(await legacyAnalytics());
+    } catch {
+      await sendTelegram('Не удалось получить метрики Zernio.');
+    }
+    return;
+  }
+
   if (cmd === '/help' || cmd === '/start') {
     await sendTelegram(
       `<b>Команды Охватыча:</b>\n\n` +
+        `/analytics — метрики своих публикаций\n` +
         `/preview — показать ближайшие 3 драфта из очереди\n` +
         `/edit — редактировать последний опубликованный пост\n` +
         `/generate [subscribe|discovery|brand] — сгенерить пост\n` +

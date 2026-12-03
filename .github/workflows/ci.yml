@@ -4,7 +4,7 @@ name: CI
 # Помогает поймать ошибку сразу, если ты правил(а) код (а не только промпты).
 on:
   push:
-    branches: [main]
+    branches: [main, feat/ohvatych-rebrand]
   pull_request:
   workflow_dispatch:
 
@@ -21,6 +21,7 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - run: npm test
       - name: Lint
         run: npm run lint
       - name: Production build

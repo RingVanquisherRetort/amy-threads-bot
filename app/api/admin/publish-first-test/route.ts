@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { listQueue, markPosted, extractMediaForPost } from '@/lib/queue';
 import { publishThread } from '@/lib/threads';
-import { acquireLock, releaseLock, get, setWithTtl } from '@/lib/redis';
+import { acquireLock, releaseLock, get, setnx, set } from '@/lib/redis';
 import { sendTelegram } from '@/lib/telegram';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +22,9 @@ function authorized(req: Request): boolean {
 export async function POST(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 
+  if (process.env.ZERNIO_MIGRATION_COMPLETE !== '1' || process.env.ONEOFF_TEST_PUBLISH_ENABLED !== '1' || process.env.THREADS_AUTOPOST_PAUSED === '1') {
+    return NextResponse.json({ status: 'paused' });
+  }
   let body: { confirm?: string };
   try { body = await req.json(); } catch {
     return NextResponse.json({ error: 'bad_json' }, { status: 400 });
@@ -34,7 +37,7 @@ export async function POST(req: Request) {
   if (!lock) return NextResponse.json({ status: 'busy' }, { status: 409 });
 
   try {
-    const already = await get(POSTED_KEY).catch(() => null);
+    const already = await get(POSTED_KEY);
     if (already) return NextResponse.json({ status: 'already_published', result: already });
 
     const items = await listQueue();
@@ -53,6 +56,10 @@ export async function POST(req: Request) {
     }
 
     const media = [extractMediaForPost(item, 0)];
+    const key = 'posted:' + item.path;
+    if (!await setnx(key, { state: 'sending', sha: item.sha })) {
+      return NextResponse.json({ status: 'requires_review' }, { status: 409 });
+    }
     const published = await publishThread(item.posts, media);
     const result = {
       file: item.path,
@@ -60,7 +67,8 @@ export async function POST(req: Request) {
       permalink: published.permalink,
       published_at: new Date().toISOString().replace('T', ' ').slice(0, 16),
     };
-    await setWithTtl(POSTED_KEY, result, 30 * 24 * 3600);
+    await set(key, result);
+    await set(POSTED_KEY, result);
     await markPosted(item, {
       post_id: published.id,
       permalink: published.permalink,

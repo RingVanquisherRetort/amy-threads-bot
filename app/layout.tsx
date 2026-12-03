@@ -1,3 +1,5 @@
+import './globals.css';
+
 export const metadata = {
   title: 'Охватыч — ИИ-редактор для Threads',
   description: 'Охватыч помогает авторам готовить контент, планировать публикации и работать с обсуждениями в Threads.',

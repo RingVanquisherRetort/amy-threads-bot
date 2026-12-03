@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run lint"
+    "check": "npm run typecheck && npm run lint",
+    "test": "tsc --target es2022 --module commonjs --skipLibCheck --outDir .test-build lib/pilot.ts lib/load-template.ts lib/radar-candidates.ts lib/zernio.ts && node --test tests/*.test.cjs"
   },
   "dependencies": {
     "gray-matter": "^4.0.3",

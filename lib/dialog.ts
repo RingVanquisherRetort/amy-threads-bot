@@ -1,11 +1,12 @@
 // Состояние диалогов с Amy — в Upstash Redis.
 // Каждый диалог — отдельный ключ `dialog:<id>`, значение — JSON объекта Dialog.
 // Плюс глобальные ключи: `dialog:awaiting_correction` (id диалога, ждущего правки).
-import { get, set, del, keys } from './redis';
+import { get, set, del, keys, cmdRaw } from './redis';
 
 export type DialogStatus =
   | 'awaiting_approval'
   | 'awaiting_correction'
+  | 'sending'
   | 'scheduled_publish'
   | 'done';
 
@@ -28,6 +29,7 @@ export interface Dialog {
   telegram_message_id?: number;
   created_at: string;
   updated_at: string;
+  revision?: number;
 }
 
 const DIALOG_KEY = (id: string) => `dialog:${id}`;
@@ -40,8 +42,17 @@ export async function getDialog(id: string): Promise<Dialog | null> {
 }
 
 export async function saveDialog(d: Dialog): Promise<void> {
-  d.updated_at = new Date().toISOString();
-  await set(DIALOG_KEY(d.id), d);
+  const next = { ...d, updated_at: new Date().toISOString(), revision: (d.revision ?? 0) + 1 };
+  const saved = await cmdRaw(['EVAL', `
+    local raw = redis.call('GET', KEYS[1])
+    if raw then
+      local current = cjson.decode(raw)
+      if (current.revision or 0) ~= tonumber(ARGV[1]) or current.updated_at ~= ARGV[2] then return 0 end
+    elseif tonumber(ARGV[1]) > 0 then return 0 end
+    redis.call('SET', KEYS[1], ARGV[3])
+    return 1`, 1, DIALOG_KEY(d.id), d.revision ?? 0, d.updated_at, JSON.stringify(next)]);
+  if (!saved) throw new Error('Диалог изменился. Открой актуальное сообщение.');
+  Object.assign(d, next);
 }
 
 export async function deleteDialog(id: string): Promise<void> {

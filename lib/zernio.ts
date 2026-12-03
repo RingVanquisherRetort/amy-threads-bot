@@ -87,7 +87,7 @@ export async function createThreadsPost(content: string, mediaItems: Array<{ typ
     }),
   });
   const target = result.post?.platforms?.find((p) => p.platform === 'threads');
-  if (!result.post?._id || result.post.status === 'failed' || target?.status === 'failed') {
+  if (!result.post?._id || target?.status !== 'published' || !target.platformPostId) {
     throw new Error(target?.errorMessage || 'Zernio не подтвердил публикацию Threads');
   }
   return { id: target?.platformPostId || result.post._id, zernioId: result.post._id, permalink: target?.platformPostUrl ?? '', timestamp: new Date().toISOString() };
@@ -101,7 +101,8 @@ export async function createThreadsComment(postId: string, text: string, comment
     { method: 'POST', headers: { 'Idempotency-Key': `zumer-${postId}-${commentId ?? 'top'}-${encodeURIComponent(text).slice(0, 80)}` }, body: JSON.stringify({ accountId, message: text, ...(commentId ? { commentId } : {}) }) },
   );
   const comment = result.comment;
-  return { id: result.id ?? comment?.id ?? '', permalink: result.url ?? comment?.url ?? '' };
+  if (!result.id && !comment?.id) throw new Error('Zernio не подтвердил отправку комментария');
+  return { id: result.id ?? comment!.id!, permalink: result.url ?? comment?.url ?? '' };
 }
 
 export async function getThreadsPostComments(postId: string, limit = 50) {
@@ -111,4 +112,32 @@ export async function getThreadsPostComments(postId: string, limit = 50) {
     `/inbox/comments/${encodeURIComponent(postId)}?${query.toString()}`,
   );
   return (result.comments ?? []).filter((comment) => !comment.parentId);
+}
+
+interface AnalyticsEntry {
+  platform?: string;
+  accountId?: string;
+  platformPostId?: string;
+  syncStatus?: string;
+  analytics?: Record<string, unknown>;
+}
+
+export function analyticsLines(posts: { platformAnalytics?: AnalyticsEntry[] }[], account: string) {
+  const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? String(value) : '—';
+  return posts.flatMap(post => (post.platformAnalytics ?? [])
+    .filter(p => p.platform === 'threads' && p.accountId === account && /^\d+$/.test(p.platformPostId ?? ''))
+    .map(p => {
+      if (p.syncStatus !== 'synced') return '#' + p.platformPostId + ' · данные ещё недоступны';
+      const m = p.analytics ?? {};
+      return '#' + p.platformPostId + ' · просмотры ' + count(m.views) + ', лайки ' + count(m.likes) + ', ответы ' + count(m.comments);
+    })).slice(0, 10);
+}
+
+export async function legacyAnalytics() {
+  if (process.env.OHV_ANALYTICS_ENABLED !== '1') return 'Сбор метрик выключен.';
+  const { accountId } = credentials();
+  const query = new URLSearchParams({ platform: 'threads', accountId, limit: '10' });
+  const result = await request<{ posts: { platformAnalytics?: AnalyticsEntry[] }[] }>('/analytics?' + query);
+  const rows = analyticsLines(result.posts, accountId);
+  return rows.length ? ['Threads · до 10 публикаций', ...rows].join('\n') : 'Данных по публикациям пока нет.';
 }
