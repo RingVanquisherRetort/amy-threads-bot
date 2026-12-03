@@ -13,6 +13,7 @@
 //
 // Главное правило: один коммент ≠ инсайт. Минимум CONFIRMED_THRESHOLD
 // разных пользователей должны сказать похожее, иначе это weak signal.
+import { fetchInsights } from './weekly-insights';
 import { listQueue } from './queue';
 import { getPostReplies } from './threads';
 import { getBrandVoicePrompt } from './brand';
@@ -25,30 +26,11 @@ import { handleAt } from './brand-config';
 // Если слишком много мусорных — поднять до 7.
 export const CONFIRMED_THRESHOLD = 5;
 
-interface PostMetric {
+type PostMetric = Awaited<ReturnType<typeof fetchInsights>> & {
   filename: string;
   goal: string;
   text_en_short: string;
-  views: number;
-  likes: number;
-  replies: number;
-  reposts: number;
-  shares: number;
-}
-
-const INSIGHTS_FIELDS = 'views,likes,replies,reposts,shares';
-
-async function fetchInsights(postId: string): Promise<PostMetric extends infer T ? Omit<PostMetric, 'filename' | 'goal' | 'text_en_short'> : never> {
-  const token = process.env.THREADS_ACCESS_TOKEN;
-  if (!token) throw new Error('THREADS_ACCESS_TOKEN не задан');
-  const url = `https://graph.threads.net/v1.0/${postId}/insights?metric=${INSIGHTS_FIELDS}&access_token=${token}`;
-  const res = await fetch(url);
-  if (!res.ok) return { views: 0, likes: 0, replies: 0, reposts: 0, shares: 0 } as any;
-  const data = (await res.json()) as { data: Array<{ name: string; values: Array<{ value: number }> }> };
-  const out: any = { views: 0, likes: 0, replies: 0, reposts: 0, shares: 0 };
-  for (const m of data.data ?? []) out[m.name] = m.values?.[0]?.value ?? 0;
-  return out;
-}
+};
 
 export async function collectWeeklyMetrics(daysBack = 7): Promise<PostMetric[]> {
   const items = await listQueue();
@@ -65,10 +47,8 @@ export async function collectWeeklyMetrics(daysBack = 7): Promise<PostMetric[]> 
   for (const it of posted) {
     const postId = String(it.frontmatter.threads_post_id ?? '');
     if (!postId) continue;
-    let insights = { views: 0, likes: 0, replies: 0, reposts: 0, shares: 0 };
-    try {
-      insights = await fetchInsights(postId);
-    } catch {}
+    const insights = await fetchInsights(postId);
+    if (insights.views === null && insights.likes === null && insights.replies === null) continue;
     metrics.push({
       filename: it.path.split('/').pop() ?? it.path,
       goal: String(it.frontmatter.goal ?? '(не указан)'),
@@ -113,10 +93,11 @@ export async function analyzeArchive(metrics: PostMetric[]): Promise<WeeklyRepor
 
   const metricsBlock = metrics.length > 0
     ? metrics
-        .sort((a, b) => b.views - a.views)
+        .slice()
+        .sort((a, b) => (b.views ?? -1) - (a.views ?? -1))
         .map(
           (m) =>
-            `- [${m.goal}] ${m.filename} · views=${m.views} likes=${m.likes} replies=${m.replies}\n  ${m.text_en_short}`
+            `- [${m.goal}] ${m.filename} · views=${m.views ?? 'нет данных'} likes=${m.likes ?? 'нет данных'} replies=${m.replies ?? 'нет данных'}\n  ${m.text_en_short}`
         )
         .join('\n')
     : '(метрик за неделю нет — анализируем только архив)';
