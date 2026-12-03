@@ -6,6 +6,7 @@
 //   - Текстовые сообщения: правка драфта коммента ИЛИ правка поста
 import { legacyAnalytics } from '@/lib/zernio';
 import { telegramProfile } from '@/lib/profiles';
+import { periods } from '@/lib/pilot-schedule';
 import { pilotReply } from '@/lib/pilot';
 import { NextResponse } from 'next/server';
 import { handleAt } from '@/lib/brand-config';
@@ -158,7 +159,9 @@ export async function POST(req: Request) {
   if (profile === 'ivan') {
     if (!update.message?.text) return NextResponse.json({ ok: true });
     const text = await pilotReply(update.message.text, update.update_id);
-    return NextResponse.json({ method: 'sendMessage', chat_id: chatId, text });
+    const showPeriods = ['Расписание', '/schedule'].includes(update.message.text.trim());
+    const keyboard = showPeriods ? [periods.map(label => ({ text: label }))] : [[{ text: 'Расписание' }, { text: '/queue' }]];
+    return NextResponse.json({ method: 'sendMessage', chat_id: chatId, text, reply_markup: { keyboard, resize_keyboard: true } });
   }
   if (!profile) {
     return NextResponse.json({ ok: true, ignored: 'chat not allowed' });
