@@ -94,7 +94,7 @@ export async function GET(req: Request) {
         existingPosts.add(normalizePost(gen.text_en));
         generated.push(`${gen.goal}: ${filename}`);
         await sendTelegram(
-          `<b>🤖 Amy подготовила пост и добавила его в очередь</b>\\n` +
+          `<b>🤖 Охватыч подготовил пост и добавил его в очередь</b>\\n` +
           `Файл: <code>${filename}</code>\\n` +
           `Рубрика: ${gen.goal}\\n\\n` +
           `<blockquote>${gen.text_en.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</blockquote>`,
@@ -127,7 +127,7 @@ export async function GET(req: Request) {
   }
 
   if (rejected.length > 0) {
-    await sendTelegram(`<b>⚠️ Amy не добавила посты в очередь:</b>\\n<pre>${rejected.join('\\n')}</pre>`);
+    await sendTelegram(`<b>⚠️ Охватыч не добавил посты в очередь:</b>\\n<pre>${rejected.join('\\n')}</pre>`);
   }
   if (errors.length > 0) {
     await sendTelegram(`<b>⚠️ Ошибки при генерации:</b>\\n<pre>${errors.join('\\n')}</pre>`);
