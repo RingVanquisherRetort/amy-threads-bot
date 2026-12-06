@@ -3,10 +3,11 @@ import { mcpId, workspaceKey, zernioId, type McpPrincipal } from './mcp-auth';
 import { activeBindingCheck, activeBindingLua, zernioAccountKey, zernioProfileKey } from './mcp-bindings';
 import type { VerifiedThreadsBinding, ZernioThreadsOptions } from './providers/zernio-threads';
 import { cmdRaw } from './redis';
+import { intentState, intentRecord, intentKey, profileIntentKey, type IntentProof } from './mcp-onboarding-state';
 
 type ReservationScope =
   | { kind: 'bound'; binding: VerifiedThreadsBinding }
-  | { kind: 'onboarding'; profileId: string; verificationAccountId?: string };
+  | { kind: 'onboarding'; profileId: string; verificationAccountId?: string; intent?: IntentProof };
 
 const requestSchema = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('connect_url'), profileId: zernioId }).strict(),
@@ -63,6 +64,7 @@ export function createReserveRequest(
 
   let keys: string[], args: string[], authorize: string;
   let profileId: string, accountId: string | undefined;
+  let intentArgs: string[] = [];
   const onboarding = scope.kind === 'onboarding';
   if (onboarding) {
     profileId = zernioId.parse(scope.profileId);
@@ -71,6 +73,20 @@ export function createReserveRequest(
     keys = [workspaceKey(workspaceId), profileKey, accountId ? zernioAccountKey(accountId) : profileKey];
     args = [JSON.stringify({ ownerId }), workspaceId];
     authorize = onboardingLua;
+    if (scope.intent) {
+      const state = intentState.parse(scope.intent.state);
+      if (state.ownerId !== ownerId || state.workspaceId !== workspaceId || state.profileId !== profileId ||
+          (accountId === undefined ? state.phase !== 'issued' :
+            (state.phase !== 'verifying' && state.phase !== 'confirming') || state.accountId !== accountId)) {
+        throw new Error('Invalid onboarding reservation scope');
+      }
+      keys.push(intentKey(scope.intent.digest), profileIntentKey(profileId));
+      intentArgs = [intentRecord(state), scope.intent.digest];
+      authorize += `
+if redis.call('GET', KEYS[4]) ~= ARGV[4] or redis.call('GET', KEYS[5]) ~= ARGV[5]
+  or redis.call('PTTL', KEYS[4]) <= 0 or redis.call('PTTL', KEYS[5]) <= 0 then return 0 end
+`;
+    }
   } else {
     ({ profileId, accountId } = scope.binding);
     const check = activeBindingCheck({ userId: ownerId }, workspaceId, scope.binding);
@@ -96,7 +112,7 @@ export function createReserveRequest(
     try {
       return await cmdRaw([
         'EVAL', authorize + reserveLua, keys.length, ...keys, ...args,
-        ...(onboarding ? [data.operation] : []), workspaceLimit, globalLimit,
+        ...(onboarding ? [data.operation, ...intentArgs] : []), workspaceLimit, globalLimit,
       ]) === 1;
     } catch {
       return false;
