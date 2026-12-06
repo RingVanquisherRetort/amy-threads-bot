@@ -42,6 +42,9 @@ function env(t, changes) {
 const redisServer = process.env.OHV_TEST_REDIS_SERVER || 'redis-server';
 const redisCli = process.env.OHV_TEST_REDIS_CLI || 'redis-cli';
 const hasRedis = [redisServer, redisCli].every(bin => spawnSync(bin, ['--version'], { timeout: 2000 }).status === 0);
+if (process.env.OHV_REQUIRE_TEST_REDIS === '1' && !hasRedis) {
+  throw new Error('Redis integration tests are mandatory in this CI run');
+}
 const redisOnly = { skip: hasRedis ? false : 'requires local redis-server and redis-cli' };
 const run = promisify(execFile);
 
@@ -204,6 +207,33 @@ test('parallel reservations never overdraw workspace or global quota and roll ov
   await redis('SET', budgetKey(aws), 'invalid');
   assert.equal(await gateA(requestFor(a)), false);
   assert.equal(await redis('GET', globalKey), day + ':1');
+});
+
+test('mixed-workspace race exhausts global quota without partial debits', redisOnly, async t => {
+  const { redis } = await isolatedRedis(t);
+  const [aws, bws] = await Promise.all([createWorkspace(alice), createWorkspace(bob)]);
+  assert.equal(await bindVerifiedProviderAccount(alice, aws, a), true);
+  assert.equal(await bindVerifiedProviderAccount(bob, bws, b), true);
+  const gateA = gateFor(alice, aws, a);
+  const gateB = gateFor(bob, bws, b);
+  const outcomes = await Promise.all(Array.from({ length: 10 }, () => [
+    gateA(requestFor(a)), gateB(requestFor(b)),
+  ]).flat());
+  const usedA = outcomes.filter((ok, i) => ok && i % 2 === 0).length;
+  const usedB = outcomes.filter((ok, i) => ok && i % 2 === 1).length;
+  assert.equal(usedA + usedB, 3);
+  assert.ok(usedA <= 2 && usedB <= 2);
+  const [seconds] = await redis('TIME');
+  const day = Math.floor(Number(seconds) / 86400);
+  assert.equal(await redis('GET', budgetKey(aws)), day + ':' + usedA);
+  assert.equal(await redis('GET', budgetKey(bws)), day + ':' + usedB);
+  assert.equal(await redis('GET', globalKey), day + ':3');
+
+  await redis('SET', globalKey, 'invalid');
+  process.env[workspaceLimit] = '10';
+  assert.equal(await gateA(requestFor(a)), false);
+  assert.equal(await redis('GET', budgetKey(aws)), day + ':' + usedA);
+  assert.equal(await redis('GET', globalKey), 'invalid');
 });
 
 test('onboarding reserves only for an allocated profile and an unclaimed verification account', redisOnly, async t => {

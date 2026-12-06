@@ -4,7 +4,7 @@ name: CI
 # Помогает поймать ошибку сразу, если ты правил(а) код (а не только промпты).
 on:
   push:
-    branches: [main, feat/ohvatych-rebrand, feat/ohvatych-mcp, feat/ohvatych-mcp-zernio, feat/ohvatych-mcp-auth, feat/ohvatych-mcp-integration]
+    branches: [main, feat/ohvatych-rebrand, feat/ohvatych-mcp, feat/ohvatych-mcp-zernio, feat/ohvatych-mcp-auth, feat/ohvatych-mcp-integration, feat/ohvatych-mcp-bindings-review]
   pull_request:
   workflow_dispatch:
 
@@ -21,7 +21,18 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - name: Require local Redis for binding and quota checks
+        if: github.ref == 'refs/heads/feat/ohvatych-mcp-bindings-review'
+        run: |
+          if ! command -v redis-server >/dev/null || ! command -v redis-cli >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends redis-server redis-tools
+          fi
+          redis-server --version
+          redis-cli --version
       - run: npm test
+        env:
+          OHV_REQUIRE_TEST_REDIS: ${{ github.ref == 'refs/heads/feat/ohvatych-mcp-bindings-review' && '1' || '0' }}
       - name: Lint
         run: npm run lint
       - name: Production build
