@@ -24,7 +24,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "feat/ohvatych-rebrand": false
+      "feat/ohvatych-rebrand": false,
+      "feat/ohvatych-mcp": false
     }
   }
 }

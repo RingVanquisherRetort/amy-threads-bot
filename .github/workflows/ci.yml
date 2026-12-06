@@ -4,7 +4,7 @@ name: CI
 # Помогает поймать ошибку сразу, если ты правил(а) код (а не только промпты).
 on:
   push:
-    branches: [main, feat/ohvatych-rebrand]
+    branches: [main, feat/ohvatych-rebrand, feat/ohvatych-mcp]
   pull_request:
   workflow_dispatch:
 
