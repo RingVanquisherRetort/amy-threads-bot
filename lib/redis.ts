@@ -15,11 +15,11 @@ const REST_TOKEN = () => {
 // Универсальный pipeline-вызов (один POST с массивом команд, если надо батчить).
 // Cache-Control: no-store — Next.js fetch иначе кеширует GET-эквивалентные ответы,
 // и каждый watcher-запуск получает stale данные с пустыми Set'ами.
-export async function cmdRaw(args: (string | number)[]): Promise<any> {
-  return cmd(args);
+export async function cmdRaw(args: (string | number)[], signal?: AbortSignal): Promise<any> {
+  return cmd(args, signal);
 }
 
-async function cmd(args: (string | number)[]): Promise<any> {
+async function cmd(args: (string | number)[], signal?: AbortSignal): Promise<any> {
   const res = await fetch(`${REST_URL()}`, {
     method: 'POST',
     headers: {
@@ -28,6 +28,7 @@ async function cmd(args: (string | number)[]): Promise<any> {
       'Cache-Control': 'no-store',
     },
     cache: 'no-store',
+    signal,
     body: JSON.stringify(args),
   });
   if (!res.ok) {
@@ -39,8 +40,8 @@ async function cmd(args: (string | number)[]): Promise<any> {
   return data.result;
 }
 
-export async function get<T = any>(key: string): Promise<T | null> {
-  const raw = await cmd(['GET', key]);
+export async function get<T = any>(key: string, signal?: AbortSignal): Promise<T | null> {
+  const raw = await cmd(['GET', key], signal);
   if (raw === null || raw === undefined) return null;
   // Upstash REST API в зависимости от значения может вернуть либо строку,
   // либо уже распарсенный JSON. Поэтому если уже object — возвращаем как есть.

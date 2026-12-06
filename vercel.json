@@ -33,7 +33,8 @@
       "feat/ohvatych-mcp-bindings-review": false,
       "feat/ohvatych-mcp-oauth": false,
       "feat/ohvatych-mcp-history": false,
-      "feat/ohvatych-mcp-history-storage": false
+      "feat/ohvatych-mcp-history-storage": false,
+      "feat/ohvatych-mcp-history-redis": false
     }
   }
 }
