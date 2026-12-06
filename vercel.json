@@ -31,7 +31,8 @@
       "feat/ohvatych-mcp-integration": false,
       "feat/ohvatych-mcp-bindings-quota": false,
       "feat/ohvatych-mcp-bindings-review": false,
-      "feat/ohvatych-mcp-oauth": false
+      "feat/ohvatych-mcp-oauth": false,
+      "feat/ohvatych-mcp-pilot-preflight": false
     }
   }
 }
