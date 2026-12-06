@@ -26,7 +26,9 @@
     "deploymentEnabled": {
       "feat/ohvatych-rebrand": false,
       "feat/ohvatych-mcp": false,
-      "feat/ohvatych-mcp-zernio": false
+      "feat/ohvatych-mcp-zernio": false,
+      "feat/ohvatych-mcp-auth": false,
+      "feat/ohvatych-mcp-integration": false
     }
   }
 }
