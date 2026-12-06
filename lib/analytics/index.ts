@@ -4,3 +4,5 @@ export * from './types';
 export { buildSnapshotSelection } from './history';
 export * from './history-types';
 export { mapZernioHistoryPage } from './zernio-history';
+export { buildHistoryStorageUpdate, historyRecordKey } from './history-storage';
+export * from './history-storage-types';

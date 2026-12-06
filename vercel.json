@@ -34,7 +34,10 @@
       "feat/ohvatych-mcp-oauth": false,
       "feat/ohvatych-mcp-history": false,
       "feat/ohvatych-mcp-onboarding": false,
-      "feat/ohvatych-mcp-pilot-safety": false
+      "feat/ohvatych-mcp-pilot-safety": false,
+      "feat/ohvatych-mcp-history-storage": false,
+      "feat/ohvatych-mcp-history-redis": false,
+      "feat/ohvatych-mcp-pilot-candidate": false
     }
   }
 }
