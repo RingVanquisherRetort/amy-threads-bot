@@ -28,7 +28,8 @@
       "feat/ohvatych-mcp": false,
       "feat/ohvatych-mcp-zernio": false,
       "feat/ohvatych-mcp-auth": false,
-      "feat/ohvatych-mcp-integration": false
+      "feat/ohvatych-mcp-integration": false,
+      "feat/ohvatych-mcp-bindings-quota": false
     }
   }
 }

@@ -9,7 +9,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run lint",
-    "test": "tsc --target es2022 --module commonjs --skipLibCheck --outDir .test-build lib/pilot.ts lib/load-template.ts lib/radar-candidates.ts lib/zernio.ts lib/weekly-insights.ts && tsc --target es2022 --module node16 --moduleResolution node16 --strict --skipLibCheck --rootDir . --outDir .test-build/mcp app/api/mcp/route.ts lib/providers/zernio-threads.ts lib/mcp-analytics.ts && node --test tests/*.test.cjs"
+    "test": "tsc --target es2022 --module commonjs --skipLibCheck --outDir .test-build lib/pilot.ts lib/load-template.ts lib/radar-candidates.ts lib/zernio.ts lib/weekly-insights.ts && tsc --target es2022 --module node16 --moduleResolution node16 --strict --skipLibCheck --rootDir . --outDir .test-build/mcp app/api/mcp/route.ts lib/providers/zernio-threads.ts lib/mcp-analytics.ts lib/mcp-budget.ts && node --test tests/*.test.cjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

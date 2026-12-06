@@ -1,5 +1,5 @@
 // OHV-MCP-004: server-side integration seam, intentionally not exposed by an MCP route.
-// No OAuth, real credential, persistent mapping or quota initialization in this module.
+// No OAuth, real credential or provider construction in this module.
 import { z } from 'zod';
 import { authenticateMcp, getOwnedThreadsAccount, threadsAccountId, type McpPrincipal } from './mcp-auth';
 import { buildAnalyticsReport, parseInstant, type AnalyticsReport } from './analytics';
@@ -114,6 +114,11 @@ export async function readOwnedThreadsAnalytics(request: Request, args: unknown,
     const currentPrincipal = await authenticateMcp(request);
     if (!currentPrincipal || currentPrincipal.userId !== principal.userId) return { ok: false, code: 'unauthorized' };
     if (!(await getOwnedThreadsAccount(currentPrincipal, workspaceId, accountId))) return { ok: false, code: 'account_unavailable' };
+    const currentBinding = await deps.resolveProviderBinding(currentPrincipal, workspaceId, accountId);
+    if (!currentBinding || currentBinding.platformUserId !== binding.platformUserId ||
+        currentBinding.profileId !== binding.profileId || currentBinding.accountId !== binding.accountId) {
+      return { ok: false, code: 'account_unavailable' };
+    }
     return reportFromPage(page, accountId, (deps.now ?? Date.now)());
   } catch (error) {
     if (error instanceof ZernioThreadsError) {
