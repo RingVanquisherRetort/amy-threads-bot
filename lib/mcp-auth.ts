@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { get, setnx, setWithTtl } from './redis';
+import { oauthEnabled, oauthConfig, verifyOAuth } from './mcp-oauth';
 
 export const mcpId = z.string().uuid();
 export const threadsAccountId = z.string().regex(/^[1-9][0-9]{0,31}$/);
@@ -36,6 +37,13 @@ export async function issueMcpSession(verifiedUserId: string): Promise<string> {
 }
 
 export async function authenticateMcp(request: Request): Promise<McpPrincipal | null> {
+  if (oauthEnabled()) {
+    const config = oauthConfig();
+    if (!config) throw new Error('Authentication unavailable');
+    const result = await verifyOAuth(request, config);
+    if (result.kind === 'unavailable') throw new Error('Authentication unavailable');
+    return result.kind === 'authenticated' ? { userId: result.userId } : null;
+  }
   const authorization = request.headers.get('authorization') ?? '';
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization)?.[1];
   if (!token) return null;
