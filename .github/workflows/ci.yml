@@ -4,7 +4,7 @@ name: CI
 # Помогает поймать ошибку сразу, если ты правил(а) код (а не только промпты).
 on:
   push:
-    branches: [main, feat/ohvatych-rebrand, feat/ohvatych-mcp, feat/ohvatych-mcp-zernio, feat/ohvatych-mcp-auth, feat/ohvatych-mcp-integration, feat/ohvatych-mcp-bindings-review, feat/ohvatych-mcp-oauth, feat/ohvatych-mcp-history]
+    branches: [main, feat/ohvatych-rebrand, feat/ohvatych-mcp, feat/ohvatych-mcp-zernio, feat/ohvatych-mcp-auth, feat/ohvatych-mcp-integration, feat/ohvatych-mcp-bindings-review, feat/ohvatych-mcp-oauth, feat/ohvatych-mcp-history, feat/ohvatych-mcp-history-storage]
   pull_request:
   workflow_dispatch:
 
@@ -22,7 +22,7 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       - name: Require local Redis for binding and quota checks
-        if: (github.ref == 'refs/heads/feat/ohvatych-mcp-bindings-review' || github.ref == 'refs/heads/feat/ohvatych-mcp-oauth' || github.ref == 'refs/heads/feat/ohvatych-mcp-history')
+        if: (github.ref == 'refs/heads/feat/ohvatych-mcp-bindings-review' || github.ref == 'refs/heads/feat/ohvatych-mcp-oauth' || github.ref == 'refs/heads/feat/ohvatych-mcp-history' || github.ref == 'refs/heads/feat/ohvatych-mcp-history-storage')
         run: |
           if ! command -v redis-server >/dev/null || ! command -v redis-cli >/dev/null; then
             sudo apt-get update -qq
@@ -32,7 +32,7 @@ jobs:
           redis-cli --version
       - run: npm test
         env:
-          OHV_REQUIRE_TEST_REDIS: ${{ (github.ref == 'refs/heads/feat/ohvatych-mcp-bindings-review' || github.ref == 'refs/heads/feat/ohvatych-mcp-oauth' || github.ref == 'refs/heads/feat/ohvatych-mcp-history') && '1' || '0' }}
+          OHV_REQUIRE_TEST_REDIS: ${{ (github.ref == 'refs/heads/feat/ohvatych-mcp-bindings-review' || github.ref == 'refs/heads/feat/ohvatych-mcp-oauth' || github.ref == 'refs/heads/feat/ohvatych-mcp-history' || github.ref == 'refs/heads/feat/ohvatych-mcp-history-storage') && '1' || '0' }}
       - name: Lint
         run: npm run lint
       - name: Production build
