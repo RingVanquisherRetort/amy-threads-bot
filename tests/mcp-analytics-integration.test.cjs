@@ -135,7 +135,9 @@ test('unsynced observations stay unknown; truncated lists do not claim completen
   assert.equal(r.ok, true);
   assert.equal(r.report.periods.current.window.listingComplete, false);
   assert.equal(r.report.periods.current.metrics.views.total, null);
-  assert.equal(r.report.periods.current.metrics.views.unknown, 25);
+  assert.equal(r.report.periods.current.metrics.views.unknown, 0);
+  assert.equal(r.listedPosts, 25);
+  assert.equal(r.unmeasuredPosts, 25);
   assert.equal(r.unknownFreshnessPosts, 25);
   assert.equal(s.providerCalls.length, 2);
 });
@@ -148,4 +150,15 @@ test('session revoked during provider read blocks returning data', async t => {
   const s = await setup(t, { revokeSession: true });
   assert.deepEqual(await readOwnedThreadsAnalytics(s.req(s.token), s.args, s.deps), { ok: false, code: 'unauthorized' });
   assert.equal(s.providerCalls.length, 2);
+});
+
+test('synced metrics with no provider observation time must not yield a mature measurement', async t => {
+  const s = await setup(t, { rows: mk => [mk({ analytics: { views: 100, likes: 0, comments: 2, shares: 3 } })] });
+  const result = await readOwnedThreadsAnalytics(s.req(s.token), s.args, s.deps);
+  assert.equal(result.ok, true);
+  assert.equal(result.listedPosts, 1);
+  assert.equal(result.unknownFreshnessPosts, 1);
+  assert.equal(result.unmeasuredPosts, 1);
+  assert.equal(result.report.periods.current.metrics.views.total, null);
+  assert.equal(result.report.periods.current.observationAgeHours.median, null);
 });

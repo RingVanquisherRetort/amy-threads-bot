@@ -34,18 +34,18 @@ function validCredential(value: string | undefined): value is string {
 
 // All endpoints and the exact client ID are operator-configured.
 // In particular: do not discover an introspection destination from a bearer token.
-export function oauthConfig(): OAuthConfig | null {
-  const resource = httpsUrl(process.env.OHV_MCP_OAUTH_RESOURCE);
-  const issuer = httpsUrl(process.env.OHV_MCP_OAUTH_ISSUER);
-  const introspection = httpsUrl(process.env.OHV_MCP_OAUTH_INTROSPECTION_URL);
-  const allowedClientId = process.env.OHV_MCP_OAUTH_CHATGPT_CLIENT_ID;
-  const introspectionClientId = process.env.OHV_MCP_OAUTH_INTROSPECTION_CLIENT_ID;
-  const introspectionSecret = process.env.OHV_MCP_OAUTH_INTROSPECTION_SECRET;
+export function oauthConfig(env: Readonly<NodeJS.ProcessEnv> = process.env): OAuthConfig | null {
+  const resource = httpsUrl(env.OHV_MCP_OAUTH_RESOURCE);
+  const issuer = httpsUrl(env.OHV_MCP_OAUTH_ISSUER);
+  const introspection = httpsUrl(env.OHV_MCP_OAUTH_INTROSPECTION_URL);
+  const allowedClientId = env.OHV_MCP_OAUTH_CHATGPT_CLIENT_ID;
+  const introspectionClientId = env.OHV_MCP_OAUTH_INTROSPECTION_CLIENT_ID;
+  const introspectionSecret = env.OHV_MCP_OAUTH_INTROSPECTION_SECRET;
   if (!resource || resource.pathname !== '/api/mcp' || !issuer || !introspection ||
       introspection.origin !== issuer.origin || !validCredential(allowedClientId) ||
       !validCredential(introspectionClientId) || !validCredential(introspectionSecret) ||
       allowedClientId === introspectionClientId) return null;
-  return { resource: resource.href, issuer: process.env.OHV_MCP_OAUTH_ISSUER!, introspectionUrl: introspection.href,
+  return { resource: resource.href, issuer: env.OHV_MCP_OAUTH_ISSUER!, introspectionUrl: introspection.href,
     allowedClientId, introspectionClientId, introspectionSecret };
 }
 

@@ -48,7 +48,7 @@ redis.call('MSET', workspaceKey, day .. ':' .. (workspaceUsed + 1),
 return 1
 `;
 
-function configuredLimit(value: string | undefined): number {
+export function parseDailyQuota(value: string | undefined): number {
   if (!value || !/^[1-9][0-9]{0,9}$/.test(value)) return 0;
   const parsed = Number(value);
   return parsed <= 2_147_483_647 ? parsed : 0;
@@ -105,8 +105,8 @@ if redis.call('GET', KEYS[4]) ~= ARGV[4] or redis.call('GET', KEYS[5]) ~= ARGV[5
       return false;
     }
 
-    const workspaceLimit = configuredLimit(process.env.OHV_MCP_ZERNIO_WORKSPACE_DAILY_LIMIT);
-    const globalLimit = configuredLimit(process.env.OHV_MCP_ZERNIO_GLOBAL_DAILY_LIMIT);
+    const workspaceLimit = parseDailyQuota(process.env.OHV_MCP_ZERNIO_WORKSPACE_DAILY_LIMIT);
+    const globalLimit = parseDailyQuota(process.env.OHV_MCP_ZERNIO_GLOBAL_DAILY_LIMIT);
     if (!workspaceLimit || !globalLimit) return false;
 
     try {

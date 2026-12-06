@@ -8,27 +8,29 @@ import {
 } from './providers/zernio-threads';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const selection = z.object({
+export const ownedAnalyticsInput = z.object({
   workspaceId: z.string().uuid(), accountId: threadsAccountId,
   fromDate: date, toDate: date,
 }).strict();
 const DAY = 86_400_000;
 
-export interface AnalyticsDependencies {
+type AnalyticsReader = { readAnalytics(binding: VerifiedThreadsBinding, fromDate: string, toDate: string): Promise<ThreadsAnalyticsPage> };
+
+export type AnalyticsDependencies = {
   // Trusted server-only lookup from an immutable, verified, owner-scoped binding.
   // Never obtain provider ids from MCP arguments or callback query strings.
   resolveProviderBinding(principal: McpPrincipal, workspaceId: string, nativeAccountId: string):
     Promise<VerifiedThreadsBinding | null>;
-  provider: {
-    readAnalytics(binding: VerifiedThreadsBinding, fromDate: string, toDate: string): Promise<ThreadsAnalyticsPage>;
-  };
   now?: () => number;
-}
+} & (
+  { provider: AnalyticsReader; createProvider?: never } |
+  { provider?: never; createProvider(principal: McpPrincipal, workspaceId: string, binding: VerifiedThreadsBinding): AnalyticsReader }
+);
 
 export type OwnedAnalyticsResult =
   | { ok: false; code: 'unauthorized' | 'invalid_input' | 'account_unavailable' | 'budget_denied' |
       'rate_limited' | 'analytics_unavailable' | 'provider_unavailable' }
-  | { ok: true; report: AnalyticsReport; limitations: string[]; unknownFreshnessPosts: number };
+  | { ok: true; report: AnalyticsReport; limitations: string[]; unknownFreshnessPosts: number; listedPosts: number; unmeasuredPosts: number };
 
 function reportFromPage(page: ThreadsAnalyticsPage, nativeId: string, fetchedAtMs: number):
   Extract<OwnedAnalyticsResult, { ok: true }> {
@@ -38,26 +40,30 @@ function reportFromPage(page: ThreadsAnalyticsPage, nativeId: string, fetchedAtM
       !Number.isFinite(fetchedAtMs) || page.posts.length > 25) throw new Error('invalid_page');
   const observedAt = new Date(fetchedAtMs).toISOString();
   let unknownFreshnessPosts = 0;
-  const posts = page.posts.map(p => {
+  let unmeasuredPosts = 0;
+  const posts = page.posts.flatMap(p => {
     const published = parseInstant(p.publishedAt);
     const updated = p.lastUpdated === null ? null : parseInstant(p.lastUpdated);
     // Impossible provider times invalidate the snapshot instead of silently shifting dates.
     if (published === null || published < start || published >= endDay + DAY ||
         published > fetchedAtMs || (p.lastUpdated !== null &&
         (updated === null || updated < published || updated > fetchedAtMs))) throw new Error('invalid_snapshot_time');
-    const synced = p.syncStatus === 'synced';
     if (updated === null) unknownFreshnessPosts++;
-    return {
+    if (updated === null || p.syncStatus !== 'synced') {
+      unmeasuredPosts++;
+      return [];
+    }
+    return [{
       id: p.postId, platform: 'threads', accountRef: nativeId,
-      publishedAt: p.publishedAt, observedAt: updated === null ? observedAt : p.lastUpdated!,
+      publishedAt: p.publishedAt, observedAt: p.lastUpdated!,
       metrics: {
-        views: synced ? p.views : null,
-        likes: synced ? p.likes : null,
-        replies: synced ? p.comments : null,
+        views: p.views,
+        likes: p.likes,
+        replies: p.comments,
         // Zernio combines reposts and quotes in shares. Never invent a separate zero.
-        reposts: null, shares: synced ? p.shares : null,
+        reposts: null, shares: p.shares,
       },
-    };
+    }];
   });
   const report = buildAnalyticsReport({
     schema: 'ohv.analytics.input/1',
@@ -79,13 +85,13 @@ function reportFromPage(page: ThreadsAnalyticsPage, nativeId: string, fetchedAtM
   });
   if (report.status === 'invalid_input' || report.intake?.accepted !== posts.length) throw new Error('invalid_report');
   return {
-    ok: true, report, unknownFreshnessPosts,
+    ok: true, report, unknownFreshnessPosts, listedPosts: page.posts.length, unmeasuredPosts,
     limitations: [
       'Снимок накопленных просмотров и реакций, не уникальный охват и не прирост за период.',
       'shares — объединённые репосты и цитирования Zernio; отдельные репосты, interactions и engagementRate недоступны.',
       'Полнота синхронизации не подтверждена; пустой список не доказывает отсутствие публикаций.',
       'Сравнение окон и рейтинги отключены до появления сопоставимых снимков и проверенных меток.',
-      'Если время синхронизации отсутствует, указан момент чтения, не момент обновления метрик.',
+      'Публикации без подтвержденного времени обновления или синхронизации исключены из измерений: момент чтения не подменяет snapshotAt.',
     ],
   };
 }
@@ -97,7 +103,7 @@ export async function readOwnedThreadsAnalytics(request: Request, args: unknown,
   try {
     const principal = await authenticateMcp(request);
     if (!principal) return { ok: false, code: 'unauthorized' };
-    const parsed = selection.safeParse(args);
+    const parsed = ownedAnalyticsInput.safeParse(args);
     if (!parsed.success) return { ok: false, code: 'invalid_input' };
     const { workspaceId, accountId, fromDate, toDate } = parsed.data;
     const start = parseInstant(fromDate + 'T00:00:00Z');
@@ -108,7 +114,8 @@ export async function readOwnedThreadsAnalytics(request: Request, args: unknown,
     if (!await getOwnedThreadsAccount(principal, workspaceId, accountId)) return { ok: false, code: 'account_unavailable' };
     const binding = await deps.resolveProviderBinding(principal, workspaceId, accountId);
     if (!binding || binding.platformUserId !== accountId) return { ok: false, code: 'account_unavailable' };
-    const page = await deps.provider.readAnalytics(binding, fromDate, toDate);
+    const provider = deps.createProvider ? deps.createProvider(principal, workspaceId, binding) : deps.provider;
+    const page = await provider.readAnalytics(binding, fromDate, toDate);
     if (page.fromDate !== fromDate || page.toDate !== toDate) return { ok: false, code: 'provider_unavailable' };
     // Re-check the session and binding before returning data (e.g. revoked during fetch).
     const currentPrincipal = await authenticateMcp(request);
