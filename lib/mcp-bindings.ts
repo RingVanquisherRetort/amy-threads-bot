@@ -101,11 +101,11 @@ export async function bindVerifiedProviderAccount(
   return await cmdRaw(['EVAL', bindLua, check.keys.length, ...check.keys, ...check.args, check.legacy]) === 1;
 }
 
-async function ownedProviderRecord(principal: McpPrincipal, workspaceId: string, accountId: string) {
+async function ownedProviderRecord(principal: McpPrincipal, workspaceId: string, accountId: string, signal?: AbortSignal) {
   if (!mcpId.safeParse(workspaceId).success || !nativeThreadsBinding.shape.accountId.safeParse(accountId).success) {
     return null;
   }
-  const stored = providerThreadsBinding.safeParse(await get<unknown>(threadsBindingKey(accountId)));
+  const stored = providerThreadsBinding.safeParse(await get<unknown>(threadsBindingKey(accountId), signal));
   if (!stored.success || stored.data.ownerId !== principal.userId ||
       stored.data.workspaceId !== workspaceId || stored.data.accountId !== accountId) return null;
   return stored.data;
@@ -115,17 +115,18 @@ function providerIds(record: ProviderRecord): VerifiedThreadsBinding {
   return { profileId: record.profileId, accountId: record.providerAccountId, platformUserId: record.accountId };
 }
 
-export const resolveProviderBinding: AnalyticsDependencies['resolveProviderBinding'] =
-  async (principal, workspaceId, nativeAccountId) => {
-    const record = await ownedProviderRecord(principal, workspaceId, nativeAccountId);
-    if (!record || record.state !== 'active') return null;
-    const binding = providerIds(record);
-    const check = activeBindingCheck(principal, workspaceId, binding);
-    return await cmdRaw([
-      'EVAL', activeBindingLua + 'return activeBinding() and 1 or 0', check.keys.length,
-      ...check.keys, ...check.args,
-    ]) === 1 ? binding : null;
-  };
+export const resolveProviderBinding = (async (
+  principal: McpPrincipal, workspaceId: string, nativeAccountId: string, signal?: AbortSignal,
+) => {
+  const record = await ownedProviderRecord(principal, workspaceId, nativeAccountId, signal);
+  if (!record || record.state !== 'active') return null;
+  const binding = providerIds(record);
+  const check = activeBindingCheck(principal, workspaceId, binding);
+  return await cmdRaw([
+    'EVAL', activeBindingLua + 'return activeBinding() and 1 or 0', check.keys.length,
+    ...check.keys, ...check.args,
+  ], signal) === 1 ? binding : null;
+}) satisfies AnalyticsDependencies['resolveProviderBinding'];
 
 // Keep permanent tombstones for both IDs. A retried callback, legacy SET NX,
 // or a second profile cannot claim either identifier after revocation.

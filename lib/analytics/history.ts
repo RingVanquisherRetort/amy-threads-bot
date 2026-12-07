@@ -2,7 +2,7 @@
 // Чистая функция: без I/O, времени, окружения и состояния; вход не изменяется; результат не зависит от порядка записей.
 import { isPlainRecord, own } from './normalize';
 import { compareText, ratio } from './stats';
-import { formatInstant, MS_PER_HOUR, parseInstant } from './time';
+import { formatInstant, MS_PER_HOUR, matchesObservationAge, parseInstant } from './time';
 import { METRIC_NAMES, ANALYTICS_INPUT_SCHEMA, type AnalyticsInput, type AnalyticsOptions, type MetricName } from './types';
 import {
   HISTORY_INPUT_SCHEMA,
@@ -59,6 +59,7 @@ interface ListedPost {
 }
 
 interface Candidate {
+  publishedMs: number;
   snapshotMs: number;
   retrievedMs: number;
   metrics: Metrics;
@@ -204,7 +205,7 @@ function build(input: unknown, rawOptions: unknown): SnapshotSelectionResult {
   const { target, tolerance, minSample } = opts;
   const targetMs = target * MS_PER_HOUR;
   const maturity = Math.max(0, target - tolerance);
-  const inAgeWindow = (ageHours: number): boolean => ageHours >= maturity && Math.abs(ageHours - target) <= tolerance; // тот же предикат, что у ядра
+  const inAgeWindow = (ageMs: number): boolean => matchesObservationAge(ageMs, maturity, target, tolerance);
 
   // ── Публикации окон ──
   const listed = new Map<string, ListedPost>();
@@ -282,29 +283,34 @@ function build(input: unknown, rawOptions: unknown): SnapshotSelectionResult {
       if (!post) { bump('post_not_listed'); continue; } // чужие и неизвестные идентификаторы не возвращаются
       const pub = parseInstant(own(raw, 'publishedAt'));
       if (pub === null) { reject(id, 'published_at_invalid'); continue; }
-      if (pub !== post.publishedMs) { reject(id, 'published_at_mismatch'); continue; }
+      // A structurally valid alternative at the same observation instant
+      // must survive until conflict detection, even if its publication time
+      // differs from the listing. Never select a mismatched row on its own.
+      const publishedMatches = pub === post.publishedMs;
+      const rejectCandidate = (r: SnapshotExclusion) => reject(id, publishedMatches ? r : 'published_at_mismatch');
       const status = own(raw, 'syncStatus');
-      if (status !== 'synced' && status !== 'pending' && status !== 'unavailable') { reject(id, 'sync_status_invalid'); continue; }
-      if (status !== 'synced') { reject(id, 'sync_not_synced'); continue; }
+      if (status !== 'synced' && status !== 'pending' && status !== 'unavailable') { rejectCandidate('sync_status_invalid'); continue; }
+      if (status !== 'synced') { rejectCandidate('sync_not_synced'); continue; }
       const rawSnap = own(raw, 'snapshotAt');
-      if (rawSnap === null || rawSnap === undefined) { reject(id, 'snapshot_at_unknown'); continue; }
+      if (rawSnap === null || rawSnap === undefined) { rejectCandidate('snapshot_at_unknown'); continue; }
       const snapMs = parseInstant(rawSnap);
-      if (snapMs === null) { reject(id, 'snapshot_at_invalid'); continue; }
+      if (snapMs === null) { rejectCandidate('snapshot_at_invalid'); continue; }
       const retMs = parseInstant(own(raw, 'retrievedAt'));
-      if (retMs === null) { reject(id, 'retrieved_at_invalid'); continue; }
-      if (snapMs < pub) { reject(id, 'snapshot_before_published'); continue; }
-      if (snapMs > reportMs) { reject(id, 'snapshot_in_future'); continue; }
-      if (retMs < snapMs) { reject(id, 'retrieved_before_snapshot'); continue; }
-      if (retMs > reportMs) { reject(id, 'retrieved_after_report'); continue; }
-      hadValidChain.add(id);
-      const age = (snapMs - pub) / MS_PER_HOUR;
-      if (!inAgeWindow(age)) { reject(id, 'outside_age_tolerance'); continue; }
+      if (retMs === null) { rejectCandidate('retrieved_at_invalid'); continue; }
+      if (snapMs < pub) { rejectCandidate('snapshot_before_published'); continue; }
+      if (snapMs > reportMs) { rejectCandidate('snapshot_in_future'); continue; }
+      if (retMs < snapMs) { rejectCandidate('retrieved_before_snapshot'); continue; }
+      if (retMs > reportMs) { rejectCandidate('retrieved_after_report'); continue; }
+      if (publishedMatches) hadValidChain.add(id);
+      if (!inAgeWindow(snapMs - post.publishedMs)) { rejectCandidate('outside_age_tolerance'); continue; }
       const mapped = mapMetrics(own(raw, 'metrics'), sem);
-      adjust.invalid_value += mapped.invalid;
-      adjust.alias_conflict += mapped.aliasConflict;
-      adjust.overlapping_dropped += mapped.overlapDropped;
+      if (publishedMatches) {
+        adjust.invalid_value += mapped.invalid;
+        adjust.alias_conflict += mapped.aliasConflict;
+        adjust.overlapping_dropped += mapped.overlapDropped;
+      }
       const list = candidates.get(id) ?? [];
-      list.push({ snapshotMs: snapMs, retrievedMs: retMs, metrics: mapped.metrics });
+      list.push({ publishedMs: pub, snapshotMs: snapMs, retrievedMs: retMs, metrics: mapped.metrics });
       candidates.set(id, list);
     } catch {
       bump('malformed_snapshot');
@@ -324,6 +330,16 @@ function build(input: unknown, rawOptions: unknown): SnapshotSelectionResult {
       group.push(c);
       byInstant.set(c.snapshotMs, group);
     }
+    const conflictInstants = new Set<number>();
+    for (const [t, recs] of byInstant) {
+      const first = recs[0];
+      if (!recs.every((r) => r.publishedMs === first.publishedMs && sameMetrics(r.metrics, first.metrics))) {
+        conflictInstants.add(t);
+      } else if (first.publishedMs !== post.publishedMs) {
+        for (let i = 0; i < recs.length; i++) reject(post.postId, 'published_at_mismatch');
+        byInstant.delete(t);
+      }
+    }
     const instants = [...byInstant.keys()].sort((a, b) => {
       const da = Math.abs(a - post.publishedMs - targetMs);
       const db = Math.abs(b - post.publishedMs - targetMs);
@@ -331,11 +347,6 @@ function build(input: unknown, rawOptions: unknown): SnapshotSelectionResult {
     });
     let reason: NoMeasurementReason | null = null;
     let selected: Candidate | null = null;
-    const conflictInstants = new Set<number>();
-    for (const t of instants) {
-      const recs = byInstant.get(t)!;
-      if (!recs.every((r) => sameMetrics(r.metrics, recs[0].metrics))) conflictInstants.add(t);
-    }
     if (instants.length > 0) {
       const best = instants[0];
       const recs = [...byInstant.get(best)!].sort((a, b) => a.retrievedMs - b.retrievedMs);

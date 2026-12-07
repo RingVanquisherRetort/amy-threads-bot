@@ -36,3 +36,25 @@ export function formatInstant(ms: number): string {
 }
 
 export const MS_PER_HOUR = 3_600_000;
+
+/** Recover exact millisecond durations where an hours value represents them.
+ * Multiplying such fractions may otherwise introduce a sub-millisecond error. */
+export function hoursToMilliseconds(hours: number): number {
+  const ms = hours * MS_PER_HOUR;
+  const nearest = Math.round(ms);
+  return nearest / MS_PER_HOUR === hours ? nearest : ms;
+}
+
+/** Shared age predicate for selection and reporting, on actual elapsed milliseconds. */
+export function matchesObservationAge(ageMs: number, maturityHours: number,
+  targetHours: number | null, toleranceHours: number | null): boolean {
+  if (targetHours === null || toleranceHours === null) return ageMs >= hoursToMilliseconds(maturityHours);
+  const targetMs = hoursToMilliseconds(targetHours);
+  const toleranceMs = hoursToMilliseconds(toleranceHours);
+  const lo = Math.max(0, targetMs - toleranceMs);
+  // 006A derives maturity from the same boundary. Do not separately round
+  // that subtraction in hours, which can disagree with the exact ms boundary.
+  const maturityMs = maturityHours === Math.max(0, targetHours - toleranceHours)
+    ? lo : hoursToMilliseconds(maturityHours);
+  return ageMs >= Math.max(lo, maturityMs) && ageMs <= targetMs + toleranceMs;
+}

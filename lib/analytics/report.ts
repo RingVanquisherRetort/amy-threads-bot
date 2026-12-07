@@ -1,4 +1,4 @@
-import { formatInstant, MS_PER_HOUR, parseInstant } from './time';
+import { formatInstant, MS_PER_HOUR, matchesObservationAge, parseInstant } from './time';
 import { compareText, medianOf, ratio, safeSum, summarize } from './stats';
 import { isPlainRecord, normalizePosts, own, validLabel, type NormalizedPost } from './normalize';
 import {
@@ -163,11 +163,8 @@ function windowInfo(w: ParsedWindow, observedAtMs: number): WindowInfo {
 }
 
 function isEligible(post: NormalizedPost, a: EffectiveAssumptions): boolean {
-  if (post.ageHours < a.maturityHours) return false;
-  if (a.targetAgeHours !== null && a.targetAgeToleranceHours !== null) {
-    return Math.abs(post.ageHours - a.targetAgeHours) <= a.targetAgeToleranceHours;
-  }
-  return true;
+  return matchesObservationAge(post.observedAtMs - post.publishedAtMs, a.maturityHours,
+    a.targetAgeHours, a.targetAgeToleranceHours);
 }
 
 // ───────────── Периоды ─────────────
