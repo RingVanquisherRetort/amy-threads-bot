@@ -345,10 +345,17 @@ test('journal size cap rejects new claims without overwriting existing history',
 });
 test('lost storage acknowledgment leaves permanent hold, despite possible saved history',integration,async t=>{
   const x=await fixture(t);
+  let lostWrites=0;
   x.state.redisAfter=async(cmd,res)=>{
-    if(cmd[0]==='EVAL' && cmd[1].includes("redis.call('SET', KEYS[5], ARGV[7])") && res==='ok') throw Error('lost');
+    // Read validates with the same CAS script, but an empty replacement.
+    // Drop the reply only after a successful history write.
+    if(cmd[0]==='EVAL' && cmd[1].includes("redis.call('SET', KEYS[5], ARGV[7])") && cmd.at(-1)!=='' && res==='ok') {
+      lostWrites++;
+      throw Error('lost');
+    }
   };
   const r=await x.runCollection();assert.equal(r.code,'storage_unavailable');
+  assert.equal(lostWrites,1);
   assert.equal(await x.redis('EXISTS',x.historyKey),1);
   assert.equal((await x.journal.read()).attempts[0].state,'hold');
   assert.equal(x.state.calls.length,2);
