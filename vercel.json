@@ -35,7 +35,8 @@
       "feat/ohvatych-mcp-history": false,
       "feat/ohvatych-mcp-onboarding": false,
       "feat/ohvatych-mcp-pilot-safety": false,
-      "feat/ohvatych-mcp-editorial-foundation": false
+      "feat/ohvatych-mcp-editorial-foundation": false,
+      "feat/ohvatych-mcp-author-profile": false
     }
   }
 }
