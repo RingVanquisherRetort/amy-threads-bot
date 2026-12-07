@@ -38,7 +38,8 @@
       "feat/ohvatych-mcp-editorial-foundation": false,
       "feat/ohvatych-mcp-history-storage": false,
       "feat/ohvatych-mcp-history-redis": false,
-      "feat/ohvatych-mcp-history-editorial-integration": false
+      "feat/ohvatych-mcp-history-editorial-integration": false,
+      "feat/ohvatych-mcp-history-collector": false
     }
   }
 }

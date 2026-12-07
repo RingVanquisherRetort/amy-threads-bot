@@ -9,6 +9,7 @@ import { formatInstant, parseInstant } from './analytics/time';
 import { mcpId, threadsAccountId, type McpPrincipal } from './mcp-auth';
 import { activeBindingCheck, activeBindingLua, resolveProviderBinding, verifiedThreadsBinding } from './mcp-bindings';
 import { cmdRaw } from './redis';
+import type { VerifiedThreadsBinding } from './providers/zernio-threads';
 
 export const MAX_HISTORY_BYTES = 256 * 1024;
 const MAX_ATTEMPTS = 3;
@@ -132,12 +133,12 @@ type Read = { kind: 'read' };
 type Update = { kind: 'update'; incomingJson: string };
 
 function access(principal: McpPrincipal, workspaceId: string, nativeAccountId: string,
-  inputPolicy: HistoryPolicy, operation: Read): Promise<ReadResult>;
+  inputPolicy: HistoryPolicy, operation: Read, expectedBinding?: VerifiedThreadsBinding): Promise<ReadResult>;
 function access(principal: McpPrincipal, workspaceId: string, nativeAccountId: string,
-  inputPolicy: HistoryPolicy, operation: Update): Promise<UpdateResult>;
+  inputPolicy: HistoryPolicy, operation: Update, expectedBinding?: VerifiedThreadsBinding): Promise<UpdateResult>;
 async function access(
   principal: McpPrincipal, workspaceId: string, nativeAccountId: string,
-  inputPolicy: HistoryPolicy, operation: Read | Update,
+  inputPolicy: HistoryPolicy, operation: Read | Update, expectedBinding?: VerifiedThreadsBinding,
 ): Promise<ReadResult | UpdateResult> {
   if (process.env.OHV_MCP_HISTORY_REDIS_ENABLED !== '1') return failure('disabled');
   try {
@@ -160,9 +161,10 @@ async function access(
 
     const scope = parsedScope.data;
     const actor = { userId: owner.data };
+    const expected = expectedBinding === undefined ? undefined : verifiedThreadsBinding.strict().parse(expectedBinding);
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     const binding = await resolveProviderBinding(actor, workspaceId, nativeAccountId, signal);
-    if (!binding || binding.platformUserId !== nativeAccountId) return failure('account_unavailable');
+    if (!binding || binding.platformUserId !== nativeAccountId || (expected && !isDeepStrictEqual(binding, expected))) return failure('account_unavailable');
     const check = activeBindingCheck(actor, workspaceId, binding);
     const keys = [...check.keys, `ohv:mcp:history:zernio:1:${workspaceId}:${nativeAccountId}`];
 
@@ -219,15 +221,15 @@ async function access(
 }
 
 export function readThreadsHistory(
-  principal: McpPrincipal, workspaceId: string, nativeAccountId: string, policy: HistoryPolicy,
+  principal: McpPrincipal, workspaceId: string, nativeAccountId: string, policy: HistoryPolicy, expectedBinding?: VerifiedThreadsBinding,
 ): Promise<ReadResult> {
-  return access(principal, workspaceId, nativeAccountId, policy, { kind: 'read' });
+  return access(principal, workspaceId, nativeAccountId, policy, { kind: 'read' }, expectedBinding);
 }
 
 // The caller supplies one bounded JSON array of provider-mapped observations.
 // Capturing plain JSON before the first await keeps all CAS retries identical.
 export function updateThreadsHistory(
-  principal: McpPrincipal, workspaceId: string, nativeAccountId: string, policy: HistoryPolicy, incomingJson: string,
+  principal: McpPrincipal, workspaceId: string, nativeAccountId: string, policy: HistoryPolicy, incomingJson: string, expectedBinding?: VerifiedThreadsBinding,
 ): Promise<UpdateResult> {
-  return access(principal, workspaceId, nativeAccountId, policy, { kind: 'update', incomingJson });
+  return access(principal, workspaceId, nativeAccountId, policy, { kind: 'update', incomingJson }, expectedBinding);
 }

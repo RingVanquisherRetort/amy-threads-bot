@@ -3,10 +3,11 @@ import { mcpId, workspaceKey, zernioId, type McpPrincipal } from './mcp-auth';
 import { activeBindingCheck, activeBindingLua, zernioAccountKey, zernioProfileKey } from './mcp-bindings';
 import type { VerifiedThreadsBinding, ZernioThreadsOptions } from './providers/zernio-threads';
 import { cmdRaw } from './redis';
+import { collectionReservationGuard, type CollectionClaim } from './mcp-collection-journal';
 import { intentState, intentRecord, intentKey, profileIntentKey, type IntentProof } from './mcp-onboarding-state';
 
 type ReservationScope =
-  | { kind: 'bound'; binding: VerifiedThreadsBinding }
+  | { kind: 'bound'; binding: VerifiedThreadsBinding; collectionClaim?: CollectionClaim }
   | { kind: 'onboarding'; profileId: string; verificationAccountId?: string; intent?: IntentProof };
 
 const requestSchema = z.discriminatedUnion('operation', [
@@ -92,6 +93,12 @@ if redis.call('GET', KEYS[4]) ~= ARGV[4] or redis.call('GET', KEYS[5]) ~= ARGV[5
     const check = activeBindingCheck({ userId: ownerId }, workspaceId, scope.binding);
     ({ keys, args } = check);
     authorize = activeBindingLua + 'if not activeBinding() then return 0 end\n';
+    if (scope.collectionClaim) {
+      const guard = collectionReservationGuard(workspaceId, scope.binding, scope.collectionClaim);
+      keys.push(guard.key);
+      args.push(...guard.args);
+      authorize += guard.lua;
+    }
   }
 
   keys.push(`ohv:mcp:budget:zernio:workspace:${workspaceId}`, 'ohv:mcp:budget:zernio:global');
@@ -113,7 +120,7 @@ if redis.call('GET', KEYS[4]) ~= ARGV[4] or redis.call('GET', KEYS[5]) ~= ARGV[5
       return await cmdRaw([
         'EVAL', authorize + reserveLua, keys.length, ...keys, ...args,
         ...(onboarding ? [data.operation, ...intentArgs] : []), workspaceLimit, globalLimit,
-      ]) === 1;
+      ], !onboarding && scope.collectionClaim ? AbortSignal.timeout(5000) : undefined) === 1;
     } catch {
       return false;
     }
