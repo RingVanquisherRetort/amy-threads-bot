@@ -1,9 +1,14 @@
 ---
-created: 2026-12-14
+created: 2026-12-14T00:00:00.000Z
 goal: subscribe
 pillar: amy_generated
-status: draft
-notes: "subscribe / универсальная курьерская сценка, узнаваемая бытовая деталь без выдуманных фактов"
+status: posted
+notes: >-
+  subscribe / универсальная курьерская сценка, узнаваемая бытовая деталь без
+  выдуманных фактов
+published_at: '2026-12-14 12:15'
+threads_post_id: '18393132193234143'
+threads_url: 'https://www.threads.com/@zumer_courier/post/Dg7bmAUDQWW'
 ---
 
 ## Пост 1
