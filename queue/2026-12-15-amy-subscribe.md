@@ -1,9 +1,14 @@
 ---
-created: 2026-12-15
+created: 2026-12-15T00:00:00.000Z
 goal: subscribe
 pillar: amy_generated
-status: draft
-notes: "subscribe / универсальное наблюдение о погоде и слоях одежды - узнаваемо, без выдуманных фактов"
+status: posted
+notes: >-
+  subscribe / универсальное наблюдение о погоде и слоях одежды - узнаваемо, без
+  выдуманных фактов
+published_at: '2026-12-15 12:15'
+threads_post_id: '18136376854815317'
+threads_url: 'https://www.threads.com/@zumer_courier/post/Dg-AY61jbu1'
 ---
 
 ## Пост 1
