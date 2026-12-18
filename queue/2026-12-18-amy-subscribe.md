@@ -1,9 +1,14 @@
 ---
-created: 2026-12-18
+created: 2026-12-18T00:00:00.000Z
 goal: subscribe
 pillar: amy_generated
-status: draft
-notes: "subscribe / универсальное наблюдение про навигацию, без выдуманных деталей, создаёт узнавание"
+status: posted
+notes: >-
+  subscribe / универсальное наблюдение про навигацию, без выдуманных деталей,
+  создаёт узнавание
+published_at: '2026-12-18 12:15'
+threads_post_id: '17954095950359698'
+threads_url: 'https://www.threads.com/@zumer_courier/post/DhFuxp1jADX'
 ---
 
 ## Пост 1
