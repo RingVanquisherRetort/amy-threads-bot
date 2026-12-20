@@ -1,10 +1,15 @@
 ---
-created: 2026-12-20
+created: 2026-12-20T00:00:00.000Z
 goal: discovery
-castdev_module: "M1_barriers"
+castdev_module: M1_barriers
 pillar: amy_generated
-status: draft
-notes: "M1 барьеры/мотивы: бьём стереотип «работа по безысходности», зовём рассказать свой реальный путь к решению"
+status: posted
+notes: >-
+  M1 барьеры/мотивы: бьём стереотип «работа по безысходности», зовём рассказать
+  свой реальный путь к решению
+published_at: '2026-12-20 12:15'
+threads_post_id: '18102722141540862'
+threads_url: 'https://www.threads.com/@zumer_courier/post/DhK4XUmDM4c'
 ---
 
 ## Пост 1
