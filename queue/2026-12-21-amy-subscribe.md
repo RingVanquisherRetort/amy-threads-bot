@@ -1,9 +1,14 @@
 ---
-created: 2026-12-21
+created: 2026-12-21T00:00:00.000Z
 goal: subscribe
 pillar: amy_generated
-status: draft
-notes: "subscribe / универсальная узнаваемая сценка без выдуманных фактов, стоп-скролл через бытовой абсурд"
+status: posted
+notes: >-
+  subscribe / универсальная узнаваемая сценка без выдуманных фактов, стоп-скролл
+  через бытовой абсурд
+published_at: '2026-12-21 12:15'
+threads_post_id: '18129188753472070'
+threads_url: 'https://www.threads.com/@zumer_courier/post/DhNdKOVDVVw'
 ---
 
 ## Пост 1
