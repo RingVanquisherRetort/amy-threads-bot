@@ -1,9 +1,14 @@
 ---
-created: 2026-12-28
+created: 2026-12-28T00:00:00.000Z
 goal: subscribe
 pillar: amy_generated
-status: draft
-notes: "subscribe; универсальная деталь про телефон - узнаваемо, конкретно, без выдуманных сцен"
+status: posted
+notes: >-
+  subscribe; универсальная деталь про телефон - узнаваемо, конкретно, без
+  выдуманных сцен
+published_at: '2026-12-28 12:15'
+threads_post_id: '18105724214689900'
+threads_url: 'https://www.threads.com/@zumer_courier/post/DhfeupADCi7'
 ---
 
 ## Пост 1
