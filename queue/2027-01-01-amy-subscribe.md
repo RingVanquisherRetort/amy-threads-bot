@@ -1,9 +1,14 @@
 ---
-created: 2027-01-01
+created: 2027-01-01T00:00:00.000Z
 goal: subscribe
 pillar: amy_generated
-status: draft
-notes: "subscribe / точное наблюдение о городской навигации, узнаваемо и без вымышленных деталей"
+status: posted
+notes: >-
+  subscribe / точное наблюдение о городской навигации, узнаваемо и без
+  вымышленных деталей
+published_at: '2027-01-01 12:15'
+threads_post_id: '18084707405473413'
+threads_url: 'https://www.threads.com/@zumer_courier/post/Dhpx6FVgmCQ'
 ---
 
 ## Пост 1
